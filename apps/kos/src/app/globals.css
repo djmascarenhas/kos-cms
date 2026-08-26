@@ -29,7 +29,14 @@ html[data-theme="dark"] th,
 html[data-theme="dark"] strong,
 html[data-theme="dark"] label { color: #f4f9fc !important; font-weight: 700; }
 html[data-theme="dark"] p, html[data-theme="dark"] td { color: #d5e3ec; }
-html[data-theme="dark"] a:not([class*="text-white"]):not([class*="text-amber"]) { color: #8bd3ee !important; font-weight: 700; }
+html[data-theme="dark"] a:not([class*="text-white"]):not([class*="text-amber"]):not([class*="bg-amber"]) { color: #8bd3ee !important; font-weight: 700; }
+html[data-theme="dark"] a.kos-primary-action { color: #172554 !important; font-weight: 800; }
+/* Texto escuro e forte sobre o amarelo institucional, em qualquer tema. */
+:is(a, button, [role="button"])[class~="bg-amber-400"],
+:is(a, button, [role="button"])[class*="hover:bg-amber-400"]:hover {
+  color: #172554 !important;
+  font-weight: 800;
+}
 html[data-theme="dark"] [class*="text-[#28738c]"], html[data-theme="dark"] [class*="text-[#36566c]"] { color: #b9dced !important; font-weight: 700; }
 html[data-theme="dark"] thead { background-color: #193047 !important; }
 html[data-theme="dark"] thead th { color: #eaf6fb !important; font-weight: 700; }

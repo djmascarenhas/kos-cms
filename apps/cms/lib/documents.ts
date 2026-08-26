@@ -339,6 +339,58 @@ export async function getDriveInventoryComparison() {
   return { scan, rows: rows.rows, portalNativeCount: native.rows[0]?.count ?? 0 };
 }
 
+export type DriveInventoryReview = {
+  id: string;
+  notes: string | null;
+  reviewedAt: string;
+  reviewedByName: string;
+  reviewedByEmail: string;
+};
+
+export async function getDriveInventoryReviews() {
+  return (await reader().query<DriveInventoryReview>(
+    `SELECT review.id, review.notes, review.reviewed_at::text AS "reviewedAt",
+      account.full_name AS "reviewedByName", account.email AS "reviewedByEmail"
+     FROM drive_inventory_reviews review
+     JOIN cms_users account ON account.id = review.reviewed_by_user_id
+     ORDER BY review.reviewed_at DESC LIMIT 10`,
+  )).rows;
+}
+
+export async function registerDriveInventoryReview(input: {
+  actor: UserSession;
+  notes: string | null;
+  requestAudit: RequestAudit;
+}) {
+  if (input.actor.role !== "master") throw new Error("forbidden");
+  const connection = await editor().connect();
+  try {
+    await connection.query("BEGIN");
+    const scan = (await connection.query<{ id: string }>(
+      "SELECT id FROM drive_inventory_scans ORDER BY scanned_at DESC LIMIT 1",
+    )).rows[0];
+    if (!scan) throw new Error("no_scan");
+    const review = (await connection.query<{ id: string }>(
+      `INSERT INTO drive_inventory_reviews (scan_id, notes, reviewed_by_user_id, source_ip, user_agent)
+       VALUES ($1, $2, $3, $4::inet, $5) RETURNING id`,
+      [scan.id, input.notes, input.actor.id, input.requestAudit.ip, input.requestAudit.userAgent],
+    )).rows[0];
+    await connection.query(
+      `INSERT INTO audit_logs
+       (entity_type, entity_id, action, details, actor_user_id, actor_name, actor_email, actor_role, source_ip, user_agent)
+       VALUES ('drive_inventory_review', $1, 'drive_inventory_reviewed',
+       jsonb_build_object('scanId', $2, 'notes', $3), $4, $5, $6, $7, $8::inet, $9)`,
+      [review.id, scan.id, input.notes, input.actor.id, input.actor.fullName, input.actor.email,
+       input.actor.role, input.requestAudit.ip, input.requestAudit.userAgent],
+    );
+    await connection.query("COMMIT");
+    return review.id;
+  } catch (error) {
+    await connection.query("ROLLBACK");
+    throw error;
+  } finally { connection.release(); }
+}
+
 export async function getAdminDocument(id: string) {
   return (await reader().query<InstitutionalDocument>(`${selectDocuments} WHERE document.id = $1`, [id])).rows[0] ?? null;
 }

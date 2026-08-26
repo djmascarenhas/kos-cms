@@ -20,6 +20,7 @@ export async function POST(request: Request) {
     fullName: result.user.fullName,
     email: result.user.email,
     role: result.user.role,
+    roles: result.user.roles,
     isCmsPresident: result.user.isCmsPresident,
   });
   const response = NextResponse.redirect(new URL("/admin", origin), 303);

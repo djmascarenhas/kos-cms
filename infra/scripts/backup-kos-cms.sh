@@ -61,6 +61,8 @@ mv "$TEMPORARY_DIRECTORY" "$FINAL_DIRECTORY"
 ln -sfn "$STAMP" "$BACKUP_ROOT/latest"
 trap - EXIT INT TERM
 
+/bin/sh /opt/kos-cms/app/infra/scripts/sync-kos-cms-backup-to-drive.sh "$FINAL_DIRECTORY"
+
 find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '20??????T??????Z' -mtime "+$RETENTION_DAYS" -exec rm -rf -- {} +
 
 echo "Backup concluido e validado: $FINAL_DIRECTORY"

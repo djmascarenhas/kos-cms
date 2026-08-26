@@ -1,0 +1,6 @@
+import { NextResponse } from "next/server";
+import { createUnit, type UnitInput } from "../../../../lib/health-units";
+import { getAdminSession } from "../../../../lib/session";
+import { canManageSmsDirectory } from "../../../../lib/users";
+const text=(form:FormData,key:string)=>String(form.get(key)??"").trim()||null;
+export async function POST(request:Request){const session=await getAdminSession(),origin=process.env.CMS_URL??"https://cms.chapada.ia.br";if(!session)return NextResponse.redirect(new URL("/admin/login",origin),303);if(!canManageSmsDirectory(session))return NextResponse.redirect(new URL("/admin?acesso=negado",origin),303);const form=await request.formData();const name=text(form,"name"),type=text(form,"type");if(!name||!type)return NextResponse.redirect(new URL("/admin/rede-saude?erro=1",origin),303);const input:UnitInput={name,type,address:text(form,"address"),neighborhood:text(form,"neighborhood"),community:null,phone:text(form,"phone"),whatsapp:null,email:null,openingHours:text(form,"openingHours"),services:text(form,"services"),sourceReference:text(form,"sourceReference"),lastVerifiedAt:text(form,"lastVerifiedAt")};await createUnit(input,session);return NextResponse.redirect(new URL("/admin/rede-saude?salvo=1",origin),303);}
