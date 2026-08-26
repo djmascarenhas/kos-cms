@@ -1,0 +1,43 @@
+name: Verificar VPS KOS CMS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-vps-kos-cms
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verificacao sem publicacao
+    runs-on: ubuntu-latest
+    env:
+      VPS_HOST: ${{ vars.VPS_HOST }}
+      VPS_USER: ${{ vars.VPS_USER }}
+      VPS_APP_PATH: ${{ vars.VPS_APP_PATH }}
+
+    steps:
+      - name: Configurar acesso SSH temporario
+        env:
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+        run: |
+          set -eu
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          cat >> "$HOME/.ssh/known_hosts" <<'EOF'
+          179.198.122.219 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIKfrn4ZFJx8wUT9Lw7P3Ucb/x3PqGc0CEYWDFmmd/6o
+          EOF
+
+      - name: Verificar backup, servicos e paginas publicas
+        run: |
+          set -eu
+          ssh -o BatchMode=yes "$VPS_USER@$VPS_HOST" \
+            "set -eu; \
+             /bin/sh '$VPS_APP_PATH/infra/scripts/verify-kos-cms-backup.sh'; \
+             docker compose -f '$VPS_APP_PATH/docker-compose.production.yml' ps; \
+             curl --fail --silent --show-error --output /dev/null https://cms.chapada.ia.br/; \
+             curl --fail --silent --show-error --output /dev/null https://kos.chapada.ia.br/"
