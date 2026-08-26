@@ -20,6 +20,7 @@
     "db:classification:seed": "psql %ADMIN_DATABASE_URL% -f packages/database/seeds/0007_document_classification.sql",
     "db:protocols:migrate": "psql %ADMIN_DATABASE_URL% -f packages/database/migrations/0008_received_document_protocols.sql",
     "db:kos:migrate": "psql %ADMIN_DATABASE_URL% -f packages/database/migrations/0009_kos_document_analysis.sql",
+    "db:plan-access:migrate": "psql %ADMIN_DATABASE_URL% -f packages/database/migrations/0021_business_plan_access.sql",
     "db:seed": "psql %DATABASE_URL% -f packages/database/seeds/0001_reference_data.sql",
     "lint:cms": "npm run lint --workspace=apps/cms",
     "lint:kos": "npm run lint --workspace=apps/kos"

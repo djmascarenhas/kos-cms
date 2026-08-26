@@ -1,0 +1,5 @@
+import { NextResponse } from "next/server";
+import { publicationStatuses, reviewPublication, type PublicationStatus } from "../../../../../../lib/publications";
+import { getAdminSession } from "../../../../../../lib/session";
+
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) { const session = await getAdminSession(); const origin = process.env.CMS_URL ?? "https://cms.chapada.ia.br"; const { id } = await params; if (!session) return NextResponse.redirect(new URL("/admin/login", origin), 303); const form = await request.formData(); const status = String(form.get("status") ?? "") as PublicationStatus; if (!publicationStatuses.includes(status) || status === "rascunho") return NextResponse.redirect(new URL(`/admin/publicacoes/${id}?erro=validacao`, origin), 303); try { await reviewPublication(id, status, session); return NextResponse.redirect(new URL(`/admin/publicacoes/${id}?salvo=1`, origin), 303); } catch { return NextResponse.redirect(new URL(`/admin/publicacoes/${id}?erro=permissao`, origin), 303); } }

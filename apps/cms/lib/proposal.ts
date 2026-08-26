@@ -26,7 +26,7 @@ export type ProposalDetail = {
   pasDocumentId: string | null;
 };
 
-export type ProposalSummary = Pick<ProposalDetail, "axisOrdinal" | "proposalOrdinal" | "title" | "monitoringStatus" | "responsibleName" | "progressPercent" | "updatedAt">;
+export type ProposalSummary = Pick<ProposalDetail, "axisOrdinal" | "axisTitle" | "proposalOrdinal" | "title" | "monitoringStatus" | "responsibleName" | "progressPercent" | "updatedAt">;
 
 let pool: Pool | undefined;
 let adminPool: Pool | undefined;
@@ -86,7 +86,7 @@ export async function getProposalBySlug(slug: string): Promise<ProposalDetail | 
 
 export async function listProposalMonitoring(): Promise<ProposalSummary[]> {
   const result = await database().query<ProposalSummary>(
-    `SELECT axis.ordinal::int AS "axisOrdinal", proposal.ordinal::int AS "proposalOrdinal",
+    `SELECT axis.ordinal::int AS "axisOrdinal", axis.title AS "axisTitle", proposal.ordinal::int AS "proposalOrdinal",
       proposal.title, COALESCE(monitoring.status::text, 'awaiting_information') AS "monitoringStatus",
       monitoring.responsible_name AS "responsibleName",
       COALESCE(monitoring.progress_percent, 0)::int AS "progressPercent",

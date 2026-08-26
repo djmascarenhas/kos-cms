@@ -2,11 +2,12 @@ import Link from "next/link";
 import { PublicFooter, PublicHeader } from "../components/institutional-shell";
 
 const cards = [
+  { title: "Ações do CMS", description: "Fiscalizações, deliberações, recursos e providências em acompanhamento.", href: "/acoes", icon: "01" },
   { title: "Documentos", description: "Planos, atas, resoluções e relatórios para consulta pública.", href: "/documentos", icon: "00" },
-  { title: "9ª Conferência", description: "20 propostas aprovadas e rastreabilidade com PMS e PAS.", href: "/conferencia", icon: "01" },
-  { title: "PMS 2026–2029", description: "Planejamento municipal para os próximos quatro anos.", href: "/pms-2026-2029", icon: "02" },
-  { title: "PAS 2026", description: "Ações e metas anuais em acompanhamento.", href: "/pas-2026", icon: "03" },
-  { title: "Área administrativa", description: "Acesso protegido para gestão de conteúdos do portal.", href: "/admin", icon: "04" },
+  { title: "9ª Conferência", description: "20 propostas aprovadas e rastreabilidade com PMS e PAS.", href: "/conferencia", icon: "02" },
+  { title: "PMS 2026–2029", description: "Planejamento municipal para os próximos quatro anos.", href: "/pms-2026-2029", icon: "03" },
+  { title: "PAS 2026", description: "Ações e metas anuais em acompanhamento.", href: "/pas-2026", icon: "04" },
+  { title: "Área administrativa", description: "Acesso protegido para gestão de conteúdos do portal.", href: "/admin", icon: "05" },
 ];
 
 export default function Home() {

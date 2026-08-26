@@ -12,3 +12,5 @@ Thumbs.db
 .idea/
 *.db
 *.sqlite
+infra/nginx/**/.htpasswd
+infra/nginx/**/*.htpasswd

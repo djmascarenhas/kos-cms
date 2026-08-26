@@ -35,13 +35,13 @@ export async function getAdminSession(): Promise<UserSession | null> {
     if (!signed.id || signed.expiresAt <= Date.now()) return null;
     const current = await getActiveUser(signed.id);
     if (!current || current.role === "publico") return null;
-    return { id: current.id, fullName: current.fullName, email: current.email, role: current.role, isCmsPresident: current.isCmsPresident, expiresAt: signed.expiresAt };
+    return { id: current.id, fullName: current.fullName, email: current.email, role: current.role, roles: current.roles, isCmsPresident: current.isCmsPresident, expiresAt: signed.expiresAt };
   } catch { return null; }
 }
 
-export async function requireAdmin(minimumRole: UserRole = "membro_conselho") {
+export async function requireAdmin(minimumRole?: UserRole) {
   const session = await getAdminSession();
   if (!session) redirect("/admin/login");
-  if (!hasRole(session, minimumRole)) redirect("/admin?acesso=negado");
+  if (minimumRole && !hasRole(session, minimumRole)) redirect("/admin?acesso=negado");
   return session;
 }
