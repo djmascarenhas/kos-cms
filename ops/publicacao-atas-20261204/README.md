@@ -5,6 +5,8 @@ Pacote para uma publicação do **CMS**, no host `srv1895964`, no projeto
 
 ## Origem e evidências
 
+Resultado e evidências da execução de 4 de dezembro: [RESULTADO_PUBLICACAO.md](RESULTADO_PUBLICACAO.md).
+
 Página aprovada: commit `8f28d0904fe8c54e8f6e990ce08770b93a532232`.
 Imagem de origem esperada:
 `sha256:6ac2359a09ff5b7ac488736b813af40b8df743fa0dba92cb3e2b39884dad25a4`.
