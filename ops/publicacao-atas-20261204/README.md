@@ -125,7 +125,7 @@ pela ordenação de listas.
 O candidato só é publicado depois de `ready.json` e de todas as verificações.
 A imagem anterior recebe a tag `kos-cms-cms:atas-rollback-20261204`. O comando
 de publicação usa um override root-owned e executa `up --detach --no-deps
---no-build --pull never cms`. Não executa migrações, comandos de banco, build
+--no-build --pull never cms`. Não executa migrações, SQL ou restauração de banco, build
 de KOS/proxy ou alterações de infraestrutura.
 
 Após a troca, conferir o ID da imagem, o inventário efetivo do contêiner,
@@ -155,7 +155,10 @@ Estado privado: `/var/lib/kos-cms-atas-20261204`. Relatórios sanitizados são
 copiados para diretórios privados em `/tmp` pertencentes a `codex`. O contexto
 de origem revisado, hashes por arquivo, receita temporária e log do build ficam
 preservados na área root-owned. A imagem tem rótulos de commit aprovado e hash
-do contexto completo; o relatório final identifica a imagem efetiva.
+do contexto completo; o relatório final identifica a imagem efetiva. O rótulo
+de commit aponta para a aprovação da página e do link. A fonte efetiva também
+contém os arquivos de produção preservados e é identificada pelo hash completo
+do contexto; não corresponde a um checkout puro daquele commit.
 
 Este pacote não deve ser generalizado aceitando SHAs ou caminhos arbitrários.
 Para a próxima publicação: partir do último contexto e imagem comprovados,
