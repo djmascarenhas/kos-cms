@@ -112,7 +112,8 @@ def layers(image):
     return value
 
 def probe(image=None, container=None):
-    code = (STATE/'probe.js').read_text(encoding='utf8')
+    helper = (STATE/'artifact-normalization.js').read_text(encoding='utf8')
+    code = 'const artifactNormalizer=(()=>{const module={exports:{}};\n' + helper + '\nreturn module.exports;})();\n' + (STATE/'probe.js').read_text(encoding='utf8')
     if container:
         args = ['/usr/bin/docker', 'exec', '--user', '65534:65534', container, 'node', '-e', code]
     else:
@@ -146,7 +147,13 @@ def comparison(a, b):
     norm_a, norm_b = inventory(a), inventory(b)
     strict = sorted(k for k in strict_a.keys() | strict_b.keys() if strict_a.get(k) != strict_b.get(k))
     semantic = sorted(k for k in norm_a.keys() | norm_b.keys() if norm_a.get(k) != norm_b.get(k))
-    return {'strict_differences': strict, 'unexplained_differences': semantic,
+    detail=[]
+    for name in semantic:
+        left,right=strict_a.get(name),strict_b.get(name)
+        detail.append({'path':name,'metadata_equal':bool(left and right and left[:4]==right[:4]),
+                       'strict_content_equal':bool(left and right and left[0]=='file' and right[0]=='file' and left[4:]==right[4:])})
+    return {'strict_differences': strict, 'unexplained_differences': semantic,'unexplained_details':detail,
+            'generated_artifacts_equivalent': [k for k in strict if k not in semantic],
             'trace_order_only': [k for k in strict if k not in semantic and k.endswith('.nft.json')],
             'routes_equal': a['routes'] == b['routes'], 'versions': [a['versions'], b['versions']]}
 
@@ -253,17 +260,45 @@ def analyze():
             common += 1
         result['historical_reference'] = {'image': ref_id, 'initial_layers_shared': common,
                                            **comparison(active, reference_probe)}
+    if (STATE/'comparacao-base.json').exists():
+        previous=read_state('comparacao-base.json')
+        previous_id=previous.get('baseline_image','')
+        if re.fullmatch('sha256:[0-9a-f]{64}',previous_id):
+            try:
+                result['previous_build_not_published']={'image':previous_id,**comparison(active,probe(image=previous_id))}
+            except RuntimeError:
+                result['previous_build_not_published']={'image':previous_id,'comparison':'unavailable'}
     report('analise', result)
     log('ANALISE_CONCLUIDA; serviços preservados.')
 
-def recipe(original, source_hash):
-    if original.count('FROM node:24-alpine AS builder') != 1 or original.count('FROM node:24-alpine AS runner') != 1:
-        fail('Receita de produção não corresponde às âncoras revisadas.')
-    # The runtime origin has NODE_ENV=production. The original builder did not:
-    # reset it so npm includes dev tools and the Next CLI selects production.
-    result = original.replace('FROM node:24-alpine AS builder', 'FROM ' + ORIGIN_TAG + ' AS builder\nENV NODE_ENV=', 1)
-    result = result.replace('FROM node:24-alpine AS runner', 'FROM ' + ORIGIN_TAG + ' AS runner\nRUN rm -rf /app', 1)
-    return result + '\nLABEL org.opencontainers.image.revision="' + RELEASE + '"\nLABEL io.kos.cms.source-tree="' + source_hash + '"\n'
+def recipe(compiled_tag, source_hash):
+    if not re.fullmatch(r'kos-cms-cms:atas-compiled-(?:base|candidate)-release-[a-z0-9_]+',compiled_tag):
+        fail('Imagem compilada fora do escopo.')
+    return ('FROM ' + compiled_tag + ' AS compiled\nFROM ' + ORIGIN_TAG + ' AS runner\n'
+            'RUN rm -rf /app\nCOPY --from=compiled /app/ /app/\n'
+            'LABEL org.opencontainers.image.revision="' + RELEASE + '"\n'
+            'LABEL io.kos.cms.source-tree="' + source_hash + '"\n')
+
+def compile_and_rebase(context, work, role, source_hash):
+    if sha(context/'apps/cms/Dockerfile')!=LIB.DOCKERFILE_SHA:
+        fail('Dockerfile do contexto divergiu da produção revisada.')
+    compiled_tag='kos-cms-cms:atas-compiled-'+role+'-'+work.name
+    log('Compilando '+role+' com o Dockerfile original, sem alterações.')
+    run(['/usr/bin/docker','build','--pull=false','--file',str(context/'apps/cms/Dockerfile'),
+         '--tag',compiled_tag,str(context)],timeout=3600,build=True)
+    compiled_id=image_id(compiled_tag)
+    runner=work/('runner-'+role);runner.mkdir(mode=0o700)
+    dockerfile=runner/'Dockerfile'
+    dockerfile.write_text(recipe(compiled_tag,source_hash),encoding='utf8')
+    tag='kos-cms-cms:atas-'+('base' if role=='base' else 'candidate')+'-'+work.name
+    result=build(runner,dockerfile,tag)
+    compiled_probe,runtime_probe=probe(image=compiled_id),probe(image=result)
+    if inventory(compiled_probe)!=inventory(runtime_probe):
+        fail('A composição da imagem de execução alterou os artefatos compilados.')
+    report('compilacao-'+role,{'compiled_image':compiled_id,'compiled_versions':compiled_probe['versions'],
+                             'runtime_image':result,'runtime_versions':runtime_probe['versions'],
+                             'production_dockerfile_sha':LIB.DOCKERFILE_SHA,'runner_recipe_sha':sha(dockerfile)})
+    return tag,result,sha(dockerfile)
 
 def build(context, dockerfile, tag):
     if image_id(ORIGIN_TAG) != OLD:
@@ -345,22 +380,16 @@ def prepare():
     if changed != ['apps/cms/app/admin/page.tsx', 'apps/cms/app/admin/planejamento/atas-audio/page.tsx']:
         fail('Candidato contém alterações fora dos dois arquivos aprovados.')
     candidate_hash = digest(after)
-    original_dockerfile = (baseline/'apps/cms/Dockerfile').read_text(encoding='utf8')
-    temp_recipe = work/'Dockerfile.isolado'
-    temp_recipe.write_text(recipe(original_dockerfile, base_hash), encoding='utf8')
-    base_tag = 'kos-cms-cms:atas-base-' + work.name
-    log('Construindo referência com Node e sistema da imagem ativa.')
-    base_id = build(baseline, temp_recipe, base_tag)
+    log('Construindo referência e preservando a base da imagem ativa na execução.')
+    base_tag,base_id,base_recipe_hash=compile_and_rebase(baseline,work,'base',base_hash)
     base_probe = probe(image=base_id)
     compared = comparison(active, base_probe)
     report('comparacao-base', {'old_image': OLD, 'baseline_image': base_id, **compared})
     if compared['unexplained_differences'] or not compared['routes_equal'] or active['versions'] != base_probe['versions']:
         fail('Reconstrução ainda possui diferenças não explicadas; consulte o relatório de comparação.')
     log('Referência equivalente: executáveis, dependências, metadados e rotas preservados.')
-    temp_recipe.write_text(recipe(original_dockerfile, candidate_hash), encoding='utf8')
-    candidate_tag = 'kos-cms-cms:atas-candidate-' + work.name
     log('Construindo candidato com a página e o link aprovados.')
-    candidate_id = build(candidate, temp_recipe, candidate_tag)
+    candidate_tag,candidate_id,candidate_recipe_hash=compile_and_rebase(candidate,work,'candidate',candidate_hash)
     target = probe(image=candidate_id)
     if inventory(active, dependencies=True) != inventory(target, dependencies=True):
         fail('Dependências do candidato divergiram da imagem ativa.')
@@ -385,7 +414,8 @@ def prepare():
                 'compose_hash': config, 'mounts_fingerprint': digest(mounts(services['cms']['container'])),
                 'base_source_fingerprint': base_hash, 'candidate_source_fingerprint': candidate_hash,
                 'candidate_app_fingerprint': digest(inventory(target)), 'source_files': after,
-                'source_context': str(candidate), 'recipe_fingerprint': sha(temp_recipe),
+                'source_context': str(candidate), 'recipe_fingerprint': candidate_recipe_hash,
+                'base_recipe_fingerprint':base_recipe_hash,
                 'changed_files': changed, 'baseline_comparison': compared, 'backup': backup,
                 'smoke_without_session': candidate_smoke, 'prepared_utc': datetime.datetime.now(datetime.timezone.utc).isoformat()}
     atomic('ready.json', manifest)
@@ -485,6 +515,7 @@ def publish():
         check_other_services(now, services)
         if digest(mounts(now['cms']['container'])) != record['mounts_fingerprint']:
             fail('Persistência do CMS divergiu após a troca.')
+        cache_check(now['cms']['container'])
         actual = probe(container=now['cms']['container'])
         if inventory(actual) != inventory(target) or not all(actual['markers'].values()) or actual['routes'] != target['routes']:
             fail('Aplicação efetiva não corresponde à imagem candidata.')

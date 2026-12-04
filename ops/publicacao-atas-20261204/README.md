@@ -23,13 +23,16 @@ não grava nesses volumes e não aplica migrações.
 
 As comparações anteriores encontraram 72 diferenças no Next, mas não
 classificaram seus conteúdos. Uma quantidade de diferenças não prova mudança
-funcional. `analisar` documenta os caminhos e distingue diferenças da ordem de
-listas NFT de diferenças ainda sem explicação. Nenhuma diferença é descartada
+funcional. A análise instalada identificou 68 manifestos de referências do
+cliente, o bundle administrativo, os dois manifestos de Server Actions e o
+manifesto de pré-renderização. A ordenação NFT não explicou essas diferenças.
+`analisar` documenta os caminhos e classifica os artefatos gerados segundo as
+regras abaixo; qualquer diferença restante bloqueia a publicação. Nenhuma diferença é descartada
 por sua quantidade ou pela ausência de camadas comuns.
 
 ## Operações e instalação administrativa única
 
-Revisar `executor.py`, `probe.js`, `install.sh` e os testes. O instalador verifica
+Revisar `executor.py`, `probe.js`, `artifact-normalization.js`, os instaladores e os testes. O instalador verifica
 hashes, copia os artefatos existentes aprovados e instala cinco comandos fixos
 root-owned, sem argumentos. O Compose 5.5 já verificado é copiado para a área
 privada do pacote e usado exclusivamente para cálculo de hash; não substitui
@@ -51,6 +54,19 @@ sudo -n /usr/local/sbin/kos-cms-atas-publicar-20261204
 sudo -n /usr/local/sbin/kos-cms-atas-estado-20261204
 ```
 
+Para a instalação v1 já existente, aplicar a atualização de comparação e da
+composição da imagem com um único comando administrativo:
+
+```sh
+bash /home/codex/.codex/worktrees/ata-audio-planning/kos-cms/ops/publicacao-atas-20261204/update.sh
+```
+
+O atualizador aceita somente os hashes exatos da v1, usa o mesmo lock, preserva
+cópias dos scripts anteriores e atualiza os mesmos cinco comandos sem mudar
+sudoers. Em falha de escrita, restaura os arquivos de código anteriores. Não
+executa build nem troca serviços. Após `atualizacao_comparacao_instalada`, o
+agente executa o mesmo fluxo acima. Não há novos parâmetros ou permissões amplas.
+
 `analisar` não inicia build ou troca de serviço. `preparar` constrói e testa
 imagens isoladas. `publicar` só aceita o candidato registrado e validado.
 `estado` consulta os contêineres e as rotas públicas. Nenhum comando permite
@@ -67,15 +83,16 @@ parâmetros, shell genérico, sudo amplo ou socket Docker ao usuário `codex`.
 3. Criar cópia privada de código de produção, incluindo arquivos exclusivos da
    VPS, excluindo `.env`, credenciais por nome, `.git`, dependências instaladas e
    artefatos Next. Não editar o checkout em `/opt`.
-4. Construir referência e candidato usando uma **receita temporária**, gerada
-   a partir do Dockerfile revisado. O Dockerfile de produção permanece intacto.
-   A receita fixa os dois `FROM` na imagem ativa por uma tag interna conferida
-   contra seu ID. No builder, esvazia `NODE_ENV` herdado para reproduzir o
-   comportamento original de `npm ci` e permitir ao CLI Next selecionar o modo
-   de produção. No runner, remove somente `/app` **da imagem derivada** antes de
-   copiar a saída standalone. Node e o sistema do runner preservam todas as
-   camadas da imagem original como prefixo. Nenhum diretório do contêiner ativo
-   é removido.
+4. Compilar referência e candidato com uma cópia **inalterada do Dockerfile de
+   produção**. Compor cada imagem de execução usando uma receita temporária:
+   partir da imagem ativa por tag interna conferida contra seu ID, remover
+   somente `/app` **da imagem derivada** e copiar `/app` da saída compilada.
+   Conferir que os artefatos copiados permanecem iguais aos da imagem compilada.
+   Node e o sistema da execução preservam todas as camadas da imagem original
+   como prefixo; a versão do compilador também é registrada. Nenhum diretório
+   do contêiner ativo é removido. A primeira tentativa, com a imagem de execução
+   também usada como builder, não reproduziu os artefatos e foi descartada para
+   publicação; a compilação agora mantém o procedimento original.
 5. Exigir equivalência do conteúdo, dependências, permissões, proprietários,
    symlinks, versões Node/Next e rotas da referência com a imagem ativa,
    aplicando apenas as normalizações abaixo. Se não coincidir, parar antes do
@@ -110,15 +127,68 @@ são comparados.
   arquivos são listas de dependências para copiar, descritas no guia Next
   `output`; a lista não é uma sequência de execução. A comparação de todos os
   arquivos copiados continua independente e obrigatória.
-- Não se normalizam chaves de Server Actions, flags, autorizações, lógica de
-  rotas, textos de produto, dependências, nomes de módulos ou ordem de arrays
-  de execução. Diferenças que essas regras não expliquem bloqueiam a publicação.
+- Em `*_client-reference-manifest.js`, aceitar somente o formato literal gerado
+  pelo Next, sem executar JavaScript: extrair por padrão fixo o nome da rota e
+  o objeto JSON. Ordenar chaves dos registros. Preservar rota, valores, arrays,
+  CSS e referências de módulos. A ordem de registro não muda o grafo carregado.
+- Os manifestos de Server Actions devem conter **exatamente uma ação**,
+  `logout`, de `app/admin/actions.ts`, associada a `app/admin/page`; nenhuma
+  ação extra, exportação diferente ou campo desconhecido é aceito. Substituir
+  o identificador com salt por um alias que preserva seu primeiro byte de
+  flags e o ID de seu módulo de entrada por outro alias. Preservar filename,
+  exportedName, workers e a flag `async` na comparação.
+- No `app/admin/page.js`, analisar a árvore sintática com o Acorn do próprio
+  Next. Aliases só para a string do ID de ação conhecido, sua chave no registro
+  externo de fábricas Webpack e chamadas diretas `require(id)` no escopo de uma
+  fábrica. Ordenar somente esse registro externo de fábricas, consumido por ID.
+  Comparar os corpos completos das funções, variáveis, chamadas, condições,
+  demais constantes e ordem de propriedades de objetos da aplicação. Remover
+  apenas posições do parser e a representação lexical `Literal.raw`; preservar
+  `raw` dos templates, padrões de regex e dados semanticamente relevantes.
+- Em `server-reference-manifest.json`, tratar o campo `encryptionKey` como
+  valor opaco gerado pelo build: conferir presença/tipo e usar um marcador,
+  sem extrair ou exibir seu conteúdo. No manifesto `.js` de edge, exigir e
+  preservar a referência literal `process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`.
+- Em `prerender-manifest.json`, tratar como opacos somente os três campos
+  `preview.previewModeId`, `preview.previewModeSigningKey` e
+  `preview.previewModeEncryptionKey`. Conferir schema e tipos, mantendo todas
+  as rotas, configurações de cache, fallback e demais campos na comparação.
+- Não se normalizam credenciais de execução, autorizações, lógica de rotas,
+  textos de produto, dependências ou ordem de arrays de execução. As únicas
+  constantes de código com alias são os identificadores gerados da ação
+  explicitamente identificada. Mudança em flags ou corpo da ação continua
+  causando diferença. Os valores opacos acima pertencem aos artefatos do build;
+  não são usados para substituir ou ler variáveis/credenciais do contêiner.
+  Diferenças que essas regras não expliquem bloqueiam a publicação.
 
 Justificativa local: o guia `next/dist/docs/.../next-config-js/output.md` explica
 o uso das listas NFT; `next/dist/build/collect-build-traces.js` constrói esses
 arquivos como conjuntos de caminhos a copiar. Os testes incluem alterações de
 código, source map, dependência e permissão para comprovar que não são ocultadas
 pela ordenação de listas.
+
+Para Next 16.3.0, `build/webpack-config.js` fornece a chave de build como salt
+dos identificadores de referências; `flight-client-entry-plugin.js` emite os
+manifestos e os módulos de ligação; `preview-key-utils.js` gera os três campos
+de preview usando `crypto.randomBytes`. Na compilação isolada não são passadas
+variáveis privadas de produção, arquivos `.env` ou build args de credenciais;
+as dependências e o restante dos artefatos devem equivaler aos da imagem ativa.
+Assim, a comparação verifica a mesma função/exportação/configuração, sem exigir
+igualdade de nonces e chaves que o framework regenera em uma publicação normal.
+O procedimento mantém a configuração Compose e as credenciais de execução.
+
+Foi executado um experimento local com **dois builds reais do mesmo app mínimo
+Next 16.3.0**, usando chaves exclusivamente sintéticas e sem produção. Bundle
+administrativo, dois manifestos de Server Actions e manifesto de preview
+diferiram em bytes e coincidiram estruturalmente; os dois manifestos de cliente
+também coincidiram. Testes negativos alteram corpo da função, flags, constante
+numérica alheia, ordem de arrays, templates raw e configuração de rotas para
+demonstrar que essas alterações não desaparecem. Essa evidência não substitui
+a comparação real das imagens da VPS, obrigatória após a atualização.
+
+Uma página aberta antes da troca pode precisar ser recarregada para usar o novo
+ID de Server Action, como ocorre em uma troca normal de build. Cookies de login
+e credenciais de execução permanecem sob a mesma configuração de produção.
 
 ## Troca, verificação e rollback
 
@@ -178,4 +248,7 @@ bash -n ops/publicacao-atas-20261204/install.sh
 
 Os testes não acessam Docker, produção ou credenciais. Cobrem normalização NFT,
 mudanças de código/mapas/dependências/metadados, recusa de nomes sensíveis e
-symlinks externos, rotas protegidas, bloqueios antes da troca e rollback.
+symlinks externos, artefatos gerados do framework, rotas protegidas, bloqueios
+antes da troca e rollback. Requerem o Acorn das dependências Next instaladas;
+`KOS_TEST_ACORN` pode apontar para `next/dist/compiled/acorn/acorn.js` em uma
+instalação de desenvolvimento existente.

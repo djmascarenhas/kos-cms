@@ -9,6 +9,9 @@ const textFile = /\.(?:js|cjs|mjs|json|html|rsc|css|txt|map)$/i;
 const digest = x => crypto.createHash('sha256').update(x).digest('hex');
 const canonical = x => Array.isArray(x) ? x.map(canonical) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map(k => [k, canonical(x[k])])) : x;
 const entries = [];
+const normalizeArtifact = artifactNormalizer.create(
+  JSON.parse(fs.readFileSync(next + '/server/server-reference-manifest.json','utf8')),
+  () => require('/app/node_modules/next/dist/compiled/acorn').parse);
 function walk(full) {
   // This is the only excluded subtree, generated after startup, without application code.
   if (full === next + '/cache') return;
@@ -43,6 +46,8 @@ function walk(full) {
         semantic = Buffer.from(JSON.stringify(canonical({...obj, files: [...obj.files].sort()})));
       }
     }
+    const normalizedArtifact = normalizeArtifact(rel, text);
+    if (normalizedArtifact !== null) semantic = Buffer.from(normalizedArtifact);
     buf = Buffer.from(text);
   }
   entries.push([normalized, 'file', ...meta, digest(buf), digest(semantic || buf)]);
